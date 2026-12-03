@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # Job name
-#SBATCH --job-name=csc5601_imdb
+#SBATCH --job-name=csc5601_genre
 
 # Allocation account
 #SBATCH --account=undergrad_research

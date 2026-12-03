@@ -2,7 +2,7 @@
 Investigated Model: Encoder-Only Transformer trained from scratch in PyTorch.
 Includes vocabulary construction (fit strictly on training data), sinusoidal
 positional encoding, multi-head self-attention via nn.TransformerEncoder,
-masked mean pooling, and binary sentiment classification head.
+masked mean pooling, and a 27-way genre classification head.
 """
 
 import math
@@ -50,12 +50,12 @@ def encode_texts(
     return arr
 
 
-class IMDbSequenceDataset(Dataset):
-    """PyTorch Dataset for encoded token sequences and binary labels."""
+class GenreSequenceDataset(Dataset):
+    """PyTorch Dataset for encoded token sequences and genre class ids."""
 
     def __init__(self, sequences: np.ndarray, labels: List[int]):
         self.sequences = torch.tensor(sequences, dtype=torch.long)
-        self.labels = torch.tensor(labels, dtype=torch.float32)
+        self.labels = torch.tensor(labels, dtype=torch.long)
 
     def __len__(self) -> int:
         return len(self.labels)
@@ -86,12 +86,13 @@ class SinusoidalPositionalEncoding(nn.Module):
         return self.dropout(x)
 
 
-class TransformerSentimentClassifier(nn.Module):
-    """Compact Encoder-Only Transformer for binary sentiment classification."""
+class TransformerGenreClassifier(nn.Module):
+    """Compact Encoder-Only Transformer for multi-class genre classification."""
 
     def __init__(
         self,
         vocab_size: int,
+        num_classes: int,
         d_model: int = 128,
         nhead: int = 4,
         num_layers: int = 2,
@@ -118,7 +119,7 @@ class TransformerSentimentClassifier(nn.Module):
         )
         self.norm = nn.LayerNorm(d_model)
         self.dropout = nn.Dropout(dropout)
-        self.fc = nn.Linear(d_model, 1)
+        self.fc = nn.Linear(d_model, num_classes)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         # True where token is <PAD>
@@ -135,7 +136,7 @@ class TransformerSentimentClassifier(nn.Module):
         lengths = non_pad_mask.sum(dim=1).clamp(min=1.0)
         pooled = summed / lengths
 
-        logits = self.fc(self.dropout(pooled)).squeeze(-1)
+        logits = self.fc(self.dropout(pooled))
         return logits
 
 
@@ -151,8 +152,8 @@ def _predict_probs(
         x_batch = x_batch.to(device)
         y_batch = y_batch.to(device)
         logits = model(x_batch)
-        probs = torch.sigmoid(logits)
-        preds = (probs >= 0.5).float()
+        probs = torch.softmax(logits, dim=-1)
+        preds = probs.argmax(dim=-1)
         correct += (preds == y_batch).sum().item()
         total += y_batch.size(0)
         all_probs.append(probs.cpu().numpy())
@@ -166,6 +167,7 @@ def train_and_evaluate_transformer(
     val_labels: List[int],
     test_texts: List[str],
     test_labels: List[int],
+    num_classes: int,
     max_vocab_size: int = 20000,
     max_len: int = 256,
     d_model: int = 128,
@@ -191,18 +193,19 @@ def train_and_evaluate_transformer(
     X_test = encode_texts(test_texts, vocab, max_len) if eval_test else None
 
     train_loader = DataLoader(
-        IMDbSequenceDataset(X_train, train_labels),
+        GenreSequenceDataset(X_train, train_labels),
         batch_size=batch_size,
         shuffle=True,
     )
     val_loader = DataLoader(
-        IMDbSequenceDataset(X_val, val_labels),
+        GenreSequenceDataset(X_val, val_labels),
         batch_size=batch_size,
         shuffle=False,
     )
 
-    model = TransformerSentimentClassifier(
+    model = TransformerGenreClassifier(
         vocab_size=len(vocab),
+        num_classes=num_classes,
         d_model=d_model,
         nhead=nhead,
         num_layers=num_layers,
@@ -212,7 +215,7 @@ def train_and_evaluate_transformer(
     ).to(device)
 
     num_params = sum(p.numel() for p in model.parameters() if p.requires_grad)
-    criterion = nn.BCEWithLogitsLoss()
+    criterion = nn.CrossEntropyLoss()
     optimizer = torch.optim.AdamW(
         model.parameters(), lr=lr, weight_decay=weight_decay
     )
@@ -265,12 +268,12 @@ def train_and_evaluate_transformer(
     if eval_test and best_state is not None:
         model.load_state_dict({k: v.to(device) for k, v in best_state.items()})
         test_loader = DataLoader(
-            IMDbSequenceDataset(X_test, test_labels),
+            GenreSequenceDataset(X_test, test_labels),
             batch_size=batch_size,
             shuffle=False,
         )
         test_probs, _ = _predict_probs(model, test_loader, device)
-        test_preds = (test_probs >= 0.5).astype(int)
+        test_preds = test_probs.argmax(axis=1)
 
     return {
         "model": model,

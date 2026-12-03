@@ -1,85 +1,97 @@
 """
-IMDb Large Movie Review Dataset (Maas et al., 2011) downloader and loader.
-Automatically downloads and extracts aclImdb_v1.tar.gz to ./data if not present,
-then creates a stratified 80/20 train/validation split from the official 25,000
-training reviews while keeping the 25,000 test reviews untouched.
+IMDb movie genre dataset (Kaggle: abanoubyounanh/imdb-movies-genre-classification).
+
+Downloads the CSV with kagglehub, keeps the plot summary and genre, and drops
+the genre on the first row ("Oscar et la dame rose"). That value is the movie
+title, not a genre, and it is the only row with that label. The remaining
+labels are a 27-way classification problem. A stratified 80/10/10
+train/validation/test split is created from the cleaned table.
 """
 
-import html
-import os
-import re
-import tarfile
-import urllib.request
 from pathlib import Path
 from typing import List, Tuple
 
+import kagglehub
+import pandas as pd
 from sklearn.model_selection import train_test_split
 
-IMDB_URL = "https://ai.stanford.edu/~amaas/data/sentiment/aclImdb_v1.tar.gz"
+DATASET_HANDLE = "abanoubyounanh/imdb-movies-genre-classification"
+CSV_NAME = "Movies_Genre_Description.csv"
+# First row of the raw file. GENRE is a copy of the title, not a genre.
+BAD_GENRE = "Oscar et la dame rose"
 
 
-def _clean_text(text: str) -> str:
-    """Unescape HTML entities and replace <br /> tags with spaces."""
-    text = html.unescape(text)
-    text = re.sub(r"<br\s*/?>", " ", text)
-    text = re.sub(r"\s+", " ", text).strip()
-    return text
+def load_genre_dataframe() -> pd.DataFrame:
+    """Download the dataset and return columns genre and summary."""
+    dataset_dir = Path(kagglehub.dataset_download(DATASET_HANDLE))
+    raw = pd.read_csv(dataset_dir / CSV_NAME)
+    df = pd.DataFrame(
+        {
+            "genre": raw["GENRE"].astype(str).str.strip(),
+            "summary": raw["DESCRIPTION"].astype(str).str.strip(),
+        }
+    )
+    df = df[(df["genre"] != BAD_GENRE) & (df["genre"] != "") & (df["summary"] != "")]
+    return df.reset_index(drop=True)
 
 
-def download_and_extract_imdb(data_dir: str = "./data") -> Path:
-    """Download and extract the IMDb dataset into data_dir if not already present."""
-    data_path = Path(data_dir)
-    data_path.mkdir(parents=True, exist_ok=True)
-    extracted_dir = data_path / "aclImdb"
-    tar_path = data_path / "aclImdb_v1.tar.gz"
-
-    if extracted_dir.exists() and (extracted_dir / "train").exists() and (extracted_dir / "test").exists():
-        return extracted_dir
-
-    if not tar_path.exists():
-        print(f"Downloading IMDb dataset from {IMDB_URL} to {tar_path}...")
-        urllib.request.urlretrieve(IMDB_URL, tar_path)
-        print("Download complete.")
-
-    print(f"Extracting {tar_path} to {data_path}...")
-    with tarfile.open(tar_path, "r:gz") as tar:
-        tar.extractall(path=data_path)
-    print("Extraction complete.")
-    return extracted_dir
-
-
-def _load_split_dir(split_dir: Path) -> Tuple[List[str], List[int]]:
-    """Load positive (label=1) and negative (label=0) reviews from a split directory."""
-    texts: List[str] = []
-    labels: List[int] = []
-    for label_name, label_val in [("pos", 1), ("neg", 0)]:
-        folder = split_dir / label_name
-        for file_path in sorted(folder.glob("*.txt")):
-            with open(file_path, "r", encoding="utf-8") as f:
-                texts.append(_clean_text(f.read()))
-                labels.append(label_val)
-    return texts, labels
-
-
-def load_imdb_data(
-    data_dir: str = "./data",
-    val_size: float = 0.2,
+def load_genre_data(
+    val_size: float = 0.1,
+    test_size: float = 0.1,
     seed: int = 42,
-) -> Tuple[List[str], List[int], List[str], List[int], List[str], List[int]]:
+) -> Tuple[List[str], List[int], List[str], List[int], List[str], List[int], List[str]]:
     """
-    Load IMDb dataset and return:
-        (train_texts, train_labels, val_texts, val_labels, test_texts, test_labels)
-    """
-    imdb_dir = download_and_extract_imdb(data_dir)
-    full_train_texts, full_train_labels = _load_split_dir(imdb_dir / "train")
-    test_texts, test_labels = _load_split_dir(imdb_dir / "test")
+    Load the genre dataset and return:
+        (train_texts, train_labels, val_texts, val_labels,
+         test_texts, test_labels, class_names)
 
-    train_texts, val_texts, train_labels, val_labels = train_test_split(
-        full_train_texts,
-        full_train_labels,
-        test_size=val_size,
+    Labels are integer ids into class_names. class_names is sorted so ids
+    stay stable across runs.
+    """
+    df = load_genre_dataframe()
+    class_names = sorted(df["genre"].unique())
+    label_to_id = {name: idx for idx, name in enumerate(class_names)}
+
+    train_val_df, test_df = train_test_split(
+        df,
+        test_size=test_size,
         random_state=seed,
-        stratify=full_train_labels,
+        stratify=df["genre"],
+    )
+    relative_val = val_size / (1.0 - test_size)
+    train_df, val_df = train_test_split(
+        train_val_df,
+        test_size=relative_val,
+        random_state=seed,
+        stratify=train_val_df["genre"],
     )
 
-    return train_texts, train_labels, val_texts, val_labels, test_texts, test_labels
+    def _pack(split_df: pd.DataFrame) -> Tuple[List[str], List[int]]:
+        texts = split_df["summary"].tolist()
+        labels = [label_to_id[genre] for genre in split_df["genre"].tolist()]
+        return texts, labels
+
+    train_texts, train_labels = _pack(train_df)
+    val_texts, val_labels = _pack(val_df)
+    test_texts, test_labels = _pack(test_df)
+    return (
+        train_texts,
+        train_labels,
+        val_texts,
+        val_labels,
+        test_texts,
+        test_labels,
+        class_names,
+    )
+
+
+if __name__ == "__main__":
+    frame = load_genre_dataframe()
+    pd.set_option("display.max_colwidth", 120)
+    pd.set_option("display.width", 200)
+    pd.set_option("display.max_rows", 30)
+    print(f"shape: {frame.shape}")
+    print(f"classes ({frame['genre'].nunique()}):")
+    print(frame["genre"].value_counts().to_string())
+    print()
+    print(frame.head(12).to_string())

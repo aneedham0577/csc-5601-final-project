@@ -1,5 +1,7 @@
 """
-Baseline model: TF-IDF (1-2 n-grams) + L2-regularized Logistic Regression.
+Baseline model: TF-IDF (1-2 n-grams, 20,000 features) + multinomial
+L2-regularized Logistic Regression.
+
 Fits TfidfVectorizer strictly on the training split to prevent data leakage,
 tunes regularization strength C on the validation split, and evaluates on test.
 """
@@ -13,6 +15,20 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import accuracy_score
 
 
+def _top_class_features(
+    coef: np.ndarray,
+    feature_names: np.ndarray,
+    class_names: List[str],
+    k: int = 8,
+) -> Dict[str, List[Tuple[str, float]]]:
+    """Highest-weight n-grams for each genre."""
+    tops = {}
+    for class_idx, name in enumerate(class_names):
+        order = np.argsort(coef[class_idx])[-k:][::-1]
+        tops[name] = list(zip(feature_names[order], coef[class_idx, order]))
+    return tops
+
+
 def train_and_evaluate_baseline(
     train_texts: List[str],
     train_labels: List[int],
@@ -20,11 +36,12 @@ def train_and_evaluate_baseline(
     val_labels: List[int],
     test_texts: List[str],
     test_labels: List[int],
+    class_names: List[str],
     max_features: int = 20000,
     c_values: Tuple[float, ...] = (0.01, 0.1, 1.0, 5.0, 10.0),
     seed: int = 42,
 ) -> Dict:
-    """Fit TF-IDF + Logistic Regression, tune C on validation, and predict on test."""
+    """Fit 20k-feature TF-IDF + multinomial logistic regression and predict on test."""
     t0 = time.perf_counter()
     vectorizer = TfidfVectorizer(
         ngram_range=(1, 2),
@@ -41,7 +58,13 @@ def train_and_evaluate_baseline(
     val_history = []
 
     for c in c_values:
-        clf = LogisticRegression(C=c, max_iter=1000, random_state=seed)
+        clf = LogisticRegression(
+            C=c,
+            max_iter=1000,
+            solver="saga",
+            class_weight="balanced",
+            random_state=seed,
+        )
         clf.fit(X_train, train_labels)
         val_acc = accuracy_score(val_labels, clf.predict(X_val))
         val_history.append((c, val_acc))
@@ -52,14 +75,13 @@ def train_and_evaluate_baseline(
             best_model = clf
 
     train_time = time.perf_counter() - t0
-    test_probs = best_model.predict_proba(X_test)[:, 1]
-    test_preds = (test_probs >= 0.5).astype(int)
+    test_probs = best_model.predict_proba(X_test)
+    test_preds = best_model.predict(X_test)
 
-    # Extract top positive and negative features for interpretability
     feature_names = np.array(vectorizer.get_feature_names_out())
-    coefs = best_model.coef_[0]
-    top_pos_idx = np.argsort(coefs)[-10:][::-1]
-    top_neg_idx = np.argsort(coefs)[:10]
+    # coef_ rows follow clf.classes_, which are the integer label ids.
+    class_index = {label: row for row, label in enumerate(best_model.classes_)}
+    ordered_coef = np.vstack([best_model.coef_[class_index[i]] for i in range(len(class_names))])
 
     return {
         "model": best_model,
@@ -70,6 +92,5 @@ def train_and_evaluate_baseline(
         "train_time_sec": train_time,
         "test_probs": test_probs,
         "test_preds": test_preds,
-        "top_pos_features": list(zip(feature_names[top_pos_idx], coefs[top_pos_idx])),
-        "top_neg_features": list(zip(feature_names[top_neg_idx], coefs[top_neg_idx])),
+        "top_features": _top_class_features(ordered_coef, feature_names, class_names),
     }
