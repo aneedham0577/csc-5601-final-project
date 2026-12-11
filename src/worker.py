@@ -7,7 +7,7 @@ Encoder-Only Transformer trained from scratch on the IMDb sentiment dataset.
 import argparse
 
 from baseline import train_and_evaluate_baseline
-from data_loader import load_imdb_data
+from data_loader import load_amazon_data, load_imdb_data, load_paws_data, load_qqp_data
 from evaluate import (
     save_comparison_results,
     save_qualitative_errors,
@@ -18,12 +18,24 @@ from transformer_model import train_and_evaluate_transformer
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="IMDb Sentiment: Transformer Encoder vs. TF-IDF + Logistic Regression"
+        description="QQP Duplicate Detection: Transformer Encoder vs. TF-IDF + Logistic Regression"
+    )
+    parser.add_argument(
+        "--dataset",
+        type=str,
+        choices=["imdb", "qqp", "paws", "amazon"],
+        default="qqp",
+        help="Dataset to evaluate on: 'imdb', 'qqp', 'paws', or 'amazon' (default: qqp)",
     )
     parser.add_argument("--data-dir", type=str, default="./data")
     parser.add_argument("--results-dir", type=str, default="./results")
     parser.add_argument("--seed", type=int, default=42)
-    parser.add_argument("--max-len", type=int, default=256)
+    parser.add_argument(
+        "--max-len",
+        type=int,
+        default=None,
+        help="Max sequence length (defaults to 256 for imdb, 128 for qqp)",
+    )
     parser.add_argument("--epochs", type=int, default=5)
     parser.add_argument("--batch-size", type=int, default=64)
     parser.add_argument("--lr", type=float, default=1e-3)
@@ -42,10 +54,26 @@ def parse_args() -> argparse.Namespace:
 def main() -> None:
     args = parse_args()
 
-    print("1. Loading IMDb dataset (auto-downloading to ./data if needed)...")
-    train_texts, train_labels, val_texts, val_labels, test_texts, test_labels = (
-        load_imdb_data(data_dir=args.data_dir, val_size=0.2, seed=args.seed)
-    )
+    if args.max_len is None:
+        args.max_len = 256 if args.dataset == "imdb" else 128
+
+    print(f"1. Loading {args.dataset.upper()} dataset...")
+    if args.dataset == "imdb":
+        train_texts, train_labels, val_texts, val_labels, test_texts, test_labels = (
+            load_imdb_data(data_dir=args.data_dir, val_size=0.2, seed=args.seed)
+        )
+    elif args.dataset == "paws":
+        train_texts, train_labels, val_texts, val_labels, test_texts, test_labels = (
+            load_paws_data(data_dir=args.data_dir)
+        )
+    elif args.dataset == "amazon":
+        train_texts, train_labels, val_texts, val_labels, test_texts, test_labels = (
+            load_amazon_data(data_dir=args.data_dir, val_size=0.05, seed=args.seed)
+        )
+    else:
+        train_texts, train_labels, val_texts, val_labels, test_texts, test_labels = (
+            load_qqp_data(data_dir=args.data_dir, val_size=0.1, seed=args.seed)
+        )
     print(
         f"   Split sizes -> Train: {len(train_texts):,}, "
         f"Val: {len(val_texts):,}, Test: {len(test_texts):,}"

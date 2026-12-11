@@ -50,7 +50,7 @@ def encode_texts(
     return arr
 
 
-class IMDbSequenceDataset(Dataset):
+class TextSequenceDataset(Dataset):
     """PyTorch Dataset for encoded token sequences and binary labels."""
 
     def __init__(self, sequences: np.ndarray, labels: List[int]):
@@ -114,7 +114,7 @@ class TransformerSentimentClassifier(nn.Module):
             activation="gelu",
         )
         self.transformer_encoder = nn.TransformerEncoder(
-            encoder_layer, num_layers=num_layers
+            encoder_layer, num_layers=num_layers, enable_nested_tensor=False
         )
         self.norm = nn.LayerNorm(d_model)
         self.dropout = nn.Dropout(dropout)
@@ -191,12 +191,12 @@ def train_and_evaluate_transformer(
     X_test = encode_texts(test_texts, vocab, max_len) if eval_test else None
 
     train_loader = DataLoader(
-        IMDbSequenceDataset(X_train, train_labels),
+        TextSequenceDataset(X_train, train_labels),
         batch_size=batch_size,
         shuffle=True,
     )
     val_loader = DataLoader(
-        IMDbSequenceDataset(X_val, val_labels),
+        TextSequenceDataset(X_val, val_labels),
         batch_size=batch_size,
         shuffle=False,
     )
@@ -265,7 +265,7 @@ def train_and_evaluate_transformer(
     if eval_test and best_state is not None:
         model.load_state_dict({k: v.to(device) for k, v in best_state.items()})
         test_loader = DataLoader(
-            IMDbSequenceDataset(X_test, test_labels),
+            TextSequenceDataset(X_test, test_labels),
             batch_size=batch_size,
             shuffle=False,
         )

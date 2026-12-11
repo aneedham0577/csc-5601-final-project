@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # Job name
-#SBATCH --job-name=csc5601_imdb
+#SBATCH --job-name=csc5601_qqp
 
 # Allocation account
 #SBATCH --account=undergrad_research
@@ -29,4 +29,4 @@
 mkdir -p results slurm_logs
 
 # Launch experiment via dedicated worker
-srun uv run python src/worker.py "$@"
+srun uv run python -u src/worker.py "$@"
