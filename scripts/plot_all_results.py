@@ -56,9 +56,18 @@ def main() -> None:
             )
 
     axes[0].set_ylabel("Score", fontsize=11)
-    axes[1].legend(loc="upper right", frameon=True, fontsize=9)
+    handles, labels = axes[0].get_legend_handles_labels()
+    fig.legend(
+        handles,
+        labels,
+        loc="upper center",
+        ncol=2,
+        frameon=True,
+        fontsize=9.5,
+        bbox_to_anchor=(0.5, 0.93),
+    )
     fig.suptitle("Test Set Performance: TF-IDF + LogReg vs. From-Scratch Transformer", fontsize=13, fontweight="bold")
-    plt.tight_layout()
+    plt.tight_layout(rect=[0, 0, 1, 0.88])
     plt.savefig(out_dir / "all_datasets_metrics.png", dpi=200)
     plt.close(fig)
 
