@@ -9,20 +9,20 @@ def main() -> None:
     out_dir = Path("results")
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    datasets = ["IMDb\n(n=20k)", "QQP\n(n=327.5k)", "PAWS\n(n=49.4k)"]
+    datasets = ["IMDb\n(n=20k)", "QQP\n(n=327.5k)", "PAWS\n(n=49.4k)", "Amazon\n(n=3.42M)"]
 
     # Observed test-set results from Slurm logs
-    tfidf_acc = [0.8982, 0.7747, 0.5616]
-    trans_acc = [0.8250, 0.7426, 0.5580]
+    tfidf_acc = [0.8982, 0.7747, 0.5616, 0.9298]
+    trans_acc = [0.8250, 0.7426, 0.5580, 0.9150]
 
-    tfidf_f1 = [0.8984, 0.6762, 0.1440]
-    trans_f1 = [0.8340, 0.6201, 0.1093]
+    tfidf_f1 = [0.8984, 0.6762, 0.1440, 0.9299]
+    trans_f1 = [0.8340, 0.6201, 0.1093, 0.9154]
 
-    tfidf_auc = [0.9629, 0.8457, 0.5497]
-    trans_auc = [0.9101, 0.8028, 0.5301]
+    tfidf_auc = [0.9629, 0.8457, 0.5497, 0.9792]
+    trans_auc = [0.9101, 0.8028, 0.5301, 0.9727]
 
-    tfidf_time = [27.61, 87.71, 40.09]
-    trans_time = [59.28, 534.77, 73.63]
+    tfidf_time = [27.61, 87.71, 40.09, 576.54]
+    trans_time = [59.28, 534.77, 73.63, 13376.67]
 
     x = np.arange(len(datasets))
     width = 0.35
@@ -67,7 +67,8 @@ def main() -> None:
     b1 = ax.bar(x - width / 2, tfidf_time, width, label="TF-IDF + LogReg (CPU)", color="#4C72B0")
     b2 = ax.bar(x + width / 2, trans_time, width, label="Transformer (GPU, 5 epochs)", color="#DD8452")
     ax.set_title("Training Time Comparison", fontsize=12, fontweight="bold")
-    ax.set_ylabel("Time (seconds)", fontsize=11)
+    ax.set_yscale("log")
+    ax.set_ylabel("Time (seconds, log scale)", fontsize=11)
     ax.set_xticks(x)
     ax.set_xticklabels(datasets, fontsize=10)
     ax.grid(axis="y", linestyle="--", alpha=0.4)
