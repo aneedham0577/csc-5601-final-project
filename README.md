@@ -1,7 +1,8 @@
 # CSC 5601 Final Project: Encoder-Only Transformer vs. TF-IDF + Logistic Regression
 
 **Group:** Andrew Needham, Xander Ede  
-**Course:** CSC 5601: Theory of Machine Learning
+**Course:** CSC 5601: Theory of Machine Learning  
+**Repository:** https://github.com/aneedham0577/csc-5601-final-project
 
 This repository contains the codebase, experiments, and reproduction instructions for our CSC 5601 final project: comparing a **PyTorch Encoder-Only Transformer** (trained from scratch) against a **TF-IDF + Logistic Regression** baseline across four binary text classification benchmarks (**IMDb**, **QQP**, **PAWS**, and **Amazon Polarity**).
 
