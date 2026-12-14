@@ -4,7 +4,6 @@
 #SBATCH --job-name=csc5601_qqp
 
 # Allocation account
-#SBATCH --account=undergrad_research
 
 # Slurm log files live separately from experiment directories.
 # %x = job name, %j = job ID (e.g. csc5601_imdb_12345.out)
@@ -15,7 +14,7 @@
 #SBATCH --error=slurm_logs/%x_%j.err
 
 # Time limit (DD-HH:MM)
-#SBATCH --time=2-0:0
+#SBATCH --time=1-0:0
 
 # Partition to submit to (teaching GPU partition)
 #SBATCH --partition=teaching --gpus=1
