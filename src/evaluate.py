@@ -51,6 +51,80 @@ def compute_metrics(
     }
 
 
+def save_transformer_results(
+    y_test: List[int],
+    transformer_res: Dict,
+    class_names: List[str],
+    results_dir: str = "./results",
+) -> pd.DataFrame:
+    """Compute test metrics and plots for a transformer-only run."""
+    out_dir = Path(results_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    labels = list(range(len(class_names)))
+
+    trans_metrics = compute_metrics(
+        y_test, transformer_res["test_preds"], transformer_res["test_probs"], class_names
+    )
+    df = pd.DataFrame(
+        [
+            {
+                "Model": f"Transformer Encoder (L={transformer_res['max_len']})",
+                **trans_metrics,
+                "Train Time (s)": transformer_res["train_time_sec"],
+                "Best Val Acc": transformer_res["best_val_acc"],
+                "Epochs": transformer_res.get("epochs"),
+            }
+        ]
+    )
+    df.to_csv(out_dir / "metrics_summary.csv", index=False)
+
+    per_class = pd.DataFrame(
+        {
+            "genre": class_names,
+            "transformer_f1": f1_score(
+                y_test,
+                transformer_res["test_preds"],
+                average=None,
+                labels=labels,
+                zero_division=0,
+            ),
+        }
+    )
+    per_class.to_csv(out_dir / "per_class_f1.csv", index=False)
+
+    fig, ax = plt.subplots(figsize=(10, 9))
+    cm = confusion_matrix(
+        y_test, transformer_res["test_preds"], labels=labels, normalize="true"
+    )
+    ax.imshow(cm, cmap="Blues", vmin=0, vmax=1)
+    ax.set_title("Transformer Encoder\nNormalized Confusion Matrix")
+    ax.set_xlabel("Predicted")
+    ax.set_ylabel("True")
+    ax.set_xticks(labels)
+    ax.set_yticks(labels)
+    ax.set_xticklabels(class_names, rotation=90, fontsize=7)
+    ax.set_yticklabels(class_names, fontsize=7)
+    plt.tight_layout()
+    plt.savefig(out_dir / "model_comparison.png", dpi=200)
+    plt.close(fig)
+
+    fig, ax = plt.subplots(figsize=(12, 6))
+    x = np.arange(len(class_names))
+    ax.bar(x, per_class["transformer_f1"], label="Transformer Encoder")
+    ax.set_xticks(x)
+    ax.set_xticklabels(class_names, rotation=90)
+    ax.set_ylabel("F1")
+    ax.set_ylim(0, 1)
+    ax.set_title("Per-genre F1 (Test Set)")
+    ax.legend()
+    ax.grid(axis="y", alpha=0.3)
+    plt.tight_layout()
+    plt.savefig(out_dir / "per_class_f1.png", dpi=200)
+    plt.close(fig)
+
+    return df
+
+
 def save_comparison_results(
     y_test: List[int],
     baseline_res: Dict,
@@ -172,6 +246,38 @@ def save_sensitivity_plot(
     fig.tight_layout()
     plt.savefig(out_dir / "sensitivity_seq_len.png", dpi=200)
     plt.close(fig)
+
+
+def save_transformer_errors(
+    test_texts: List[str],
+    y_test: List[int],
+    transformer_res: Dict,
+    class_names: List[str],
+    results_dir: str = "./results",
+    num_examples: int = 10,
+) -> None:
+    """Save high-confidence transformer misclassifications."""
+    out_dir = Path(results_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    y_arr = np.array(y_test)
+    t_preds = np.asarray(transformer_res["test_preds"])
+    t_probs = np.asarray(transformer_res["test_probs"])
+    wrong = np.where(t_preds != y_arr)[0]
+    conf = t_probs[wrong, t_preds[wrong]]
+    order = wrong[np.argsort(-conf)]
+
+    with open(out_dir / "qualitative_errors.txt", "w", encoding="utf-8") as f:
+        f.write("=== High-confidence Transformer misclassifications ===\n\n")
+        for idx in order[:num_examples]:
+            true_name = class_names[int(y_arr[idx])]
+            pred_name = class_names[int(t_preds[idx])]
+            pred_conf = float(t_probs[idx, int(t_preds[idx])])
+            f.write(
+                f"[Test #{idx}] True: {true_name} | "
+                f"Transformer: {pred_name} ({pred_conf:.3f})\n"
+                f"Summary: {test_texts[idx][:500]}...\n\n"
+            )
 
 
 def save_qualitative_errors(

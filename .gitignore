@@ -1,5 +1,6 @@
 data/
 results/
+results_transformer/
 slurm_logs/
 .venv/
 __pycache__/

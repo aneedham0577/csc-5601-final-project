@@ -249,7 +249,8 @@ def train_and_evaluate_transformer(
         history.append({"epoch": epoch, "train_loss": train_loss, "val_acc": val_acc})
         print(
             f"  [Transformer L={max_len}] Epoch {epoch}/{epochs} | "
-            f"Train Loss: {train_loss:.4f} | Val Acc: {val_acc:.4f}"
+            f"Train Loss: {train_loss:.4f} | Val Acc: {val_acc:.4f}",
+            flush=True,
         )
 
         if val_acc > best_val_acc:
@@ -281,6 +282,7 @@ def train_and_evaluate_transformer(
         "num_params": num_params,
         "device": str(device),
         "max_len": max_len,
+        "epochs": epochs,
         "best_val_acc": best_val_acc,
         "train_time_sec": train_time,
         "peak_vram_mb": peak_vram_mb,
